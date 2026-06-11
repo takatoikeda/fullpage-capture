@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>キャプチャ結果</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0f1216;
+    color: #e8eaed;
+    font-family: "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: #14181d;
+    border-bottom: 1px solid #232932;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  }
+  header h1 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+    margin-right: auto;
+    letter-spacing: .02em;
+    color: #cfd4da;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 40vw;
+  }
+  button,
+  a.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #2f6fed;
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  button:hover,
+  a.btn:hover { background: #2861d1; }
+  button:disabled { cursor: default; opacity: .85; }
+  button.copied { background: #1f9d57; }
+  button.secondary,
+  a.btn.secondary { background: #2b313b; color: #cfd4da; }
+  button.secondary:hover,
+  a.btn.secondary:hover { background: #353d49; }
+  main {
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    overflow: auto;
+  }
+  .frame {
+    background: #fff;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 6px 30px rgba(0, 0, 0, .5);
+    max-width: 100%;
+  }
+  /* 既定: ウィンドウ幅に合わせて表示(縮小されることがある) */
+  img#shot {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    image-rendering: -webkit-optimize-contrast;
+  }
+  /* 実寸: ネイティブピクセル等倍。横にあふれる場合はmainでスクロール */
+  main.actual { justify-content: flex-start; }
+  main.actual .frame { max-width: none; }
+  img#shot.actual {
+    max-width: none;
+    width: auto;
+    height: auto;
+  }
+  #empty {
+    padding: 80px 20px;
+    text-align: center;
+    color: #9aa3ad;
+    font-size: 13px;
+  }
+  .hint {
+    text-align: center;
+    color: #6b7480;
+    font-size: 11.5px;
+    padding: 0 20px 28px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1 id="title">キャプチャ結果</h1>
+    <button id="copy">クリップボードにコピー</button>
+    <button id="zoom" class="secondary">実寸表示</button>
+    <a id="download" class="btn secondary" download>PNG保存</a>
+  </header>
+
+  <main id="main">
+    <div class="frame">
+      <img id="shot" alt="full page capture">
+    </div>
+  </main>
+  <p class="hint" id="hint">画像を右クリック →「画像をコピー」でもコピーできます</p>
+
+  <p id="empty" hidden>画像が見つかりませんでした。もう一度キャプチャしてください。</p>
+
+  <script src="result.js"></script>
+</body>
+</html>
