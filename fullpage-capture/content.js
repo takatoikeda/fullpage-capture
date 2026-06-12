@@ -2,7 +2,10 @@
 // 役割: ページをスクロールしながらbackgroundに撮影を依頼し、Canvasで縦結合してPNG化する。
 // 改良点:
 //   1) 本番前に一度下までスクロール(ウォームアップ)して遅延読み込みを発火＆全高さを確定 → 下切れ防止
-//   2) 隠す貼り付き要素を「横に広く背が低いバー(ヘッダー/フッター等)」に限定 → サイドカラムの欠落防止
+//   2) 隠す要素はCSSのpositionに依存せず「2地点スクロールして画面内で動かない要素」を実測で特定。
+//      さらに貼り付き要素を上部/下部に分類し、下部に貼り付くバー(フッターバー等)は1枚目から隠す
+//      → 上部ヘッダー/左ナビは最上部に1回だけ残し、中間に挟まる固定フッターバーを除去。
+//      画面の大半を覆う背景は誤検出しないよう除外。
 //   3) 結合キャンバス高さを実際の到達点で補正 → 末尾の取りこぼし防止
 // 多重注入対策にグローバルフラグでガード。
 
@@ -40,7 +43,7 @@
     `;
     document.documentElement.appendChild(styleEl);
 
-    let bars = [];
+    let allPinned = [];
     try {
       // 1) ウォームアップ: 下まで段階スクロールして遅延読み込みを発火させ、全高さを確定
       await warmup(viewportH);
@@ -48,20 +51,28 @@
       const totalH = getTotalHeight();
       const stepYs = buildSteps(totalH, viewportH);
 
+      // 2) 貼り付き要素を実測で特定(position非依存)。上部/下部に分類。
+      const { topPinned, bottomBars } = collectPinnedElements(
+        viewportH,
+        viewportW,
+        totalH
+      );
+      allPinned = [...topPinned, ...bottomBars];
+
       // トップに戻して安定を待つ
       window.scrollTo(0, 0);
       await waitForRender(200);
 
-      // 隠す貼り付き要素を収集(横に広く背が低いバーのみ。サイドカラムは残す)
-      bars = collectStickyBars(viewportH, viewportW);
+      // 下部に貼り付くバー(固定フッター/ツールバー)は最初のコマから隠す
+      hideEls(bottomBars);
 
-      // 2) 本番キャプチャ
+      // 3) 本番キャプチャ
       const shots = []; // { img, pageY }
       for (let i = 0; i < stepYs.length; i++) {
         window.scrollTo(0, stepYs[i]);
 
-        // 1枚目は貼り付きバーごと撮影し、2枚目以降は隠して二重写りを防ぐ
-        if (i === 1) hideEls(bars);
+        // 上部の貼り付き要素は1枚目に残し、2枚目以降は隠して二重写りを防ぐ
+        if (i === 1) hideEls(topPinned);
 
         await waitForRender(i === 0 ? 250 : 150);
 
@@ -70,7 +81,7 @@
         const img = await loadImage(dataUrl);
         shots.push({ img, pageY: actualY });
       }
-      showEls(bars);
+      showEls(allPinned);
 
       // ---- Canvasで結合 ----
       const scale = shots[0].img.height / viewportH; // 実効DPR(ズーム含む)
@@ -123,7 +134,7 @@
           : "新しいタブに表示しました"
       );
     } finally {
-      showEls(bars);
+      showEls(allPinned);
       styleEl.remove();
       window.scrollTo(originalScrollX, originalScrollY);
     }
@@ -162,20 +173,52 @@
     return [...new Set(ys.map((v) => Math.max(0, v)))];
   }
 
-  // 隠す対象は「横に広く背が低い貼り付きバー」のみ。
-  // 背の高いサイドカラム(Yahooの右トピックス等)は隠さず取り込む。
-  function collectStickyBars(viewportH, viewportW) {
-    const bars = [];
+  // CSSのpositionに依存せず、スクロールしても画面内位置がほぼ変わらない要素を貼り付きとみなす。
+  // 抽出後、画面下部に貼り付くバー(bottomBars)と、それ以外(topPinned)に分類する。
+  //   - topPinned : ヘッダー/左ナビ等。1枚目に残し、2枚目以降は隠す
+  //   - bottomBars: 固定フッターバー等。中間に黒帯として残るため全コマで隠す
+  function collectPinnedElements(viewportH, viewportW, totalH) {
+    const empty = { topPinned: [], bottomBars: [] };
+    const maxScroll = Math.max(0, totalH - viewportH);
+    const probe = Math.min(viewportH, maxScroll);
+    // スクロールできない短いページは二重写りが起きないので何も隠さない
+    if (probe < 8) return empty;
+
+    // 候補: 初期表示で画面内にあり、ある程度の面積を持つ要素
+    window.scrollTo(0, 0);
+    const candidates = [];
     const all = document.querySelectorAll("body *");
     for (const el of all) {
-      const cs = getComputedStyle(el);
-      if (cs.position !== "fixed" && cs.position !== "sticky") continue;
-      const rect = el.getBoundingClientRect();
-      const wide = rect.width >= viewportW * 0.6;
-      const short = rect.height > 0 && rect.height <= viewportH * 0.5;
-      if (wide && short) bars.push(el);
+      const r = el.getBoundingClientRect();
+      const onScreen = r.bottom > 0 && r.top < viewportH;
+      const sized = r.width >= 8 && r.height >= 8;
+      if (onScreen && sized) candidates.push({ el, top0: r.top, rect: r });
     }
-    return bars;
+    if (candidates.length === 0) return empty;
+
+    // 2地点目を測定
+    window.scrollTo(0, probe);
+    for (const c of candidates) c.top1 = c.el.getBoundingClientRect().top;
+    window.scrollTo(0, 0);
+
+    const topPinned = [];
+    const bottomBars = [];
+    for (const c of candidates) {
+      const delta = Math.abs(c.top1 - c.top0);
+      const sticks = delta < probe * 0.3; // スクロールに追従せず貼り付いている
+      if (!sticks) continue;
+      // 画面の大半を覆う背景/ラッパーは除外(消すと2枚目以降が空白になるため)
+      const isBackdrop =
+        c.rect.width >= viewportW * 0.9 && c.rect.height >= viewportH * 0.9;
+      if (isBackdrop) continue;
+
+      // 画面下部に貼り付く横帯か(上半分には無く、下端に接している)
+      const atBottom =
+        c.rect.top >= viewportH * 0.5 && c.rect.bottom >= viewportH * 0.85;
+      if (atBottom) bottomBars.push(c.el);
+      else topPinned.push(c.el);
+    }
+    return { topPinned, bottomBars };
   }
 
   function requestCapture() {
@@ -191,6 +234,8 @@
 
   function hideEls(els) {
     for (const el of els) {
+      if (el.dataset.__fpcHidden) continue; // 二重処理を避ける
+      el.dataset.__fpcHidden = "1";
       el.dataset.__fpcPrevVisibility = el.style.visibility || "";
       el.style.setProperty("visibility", "hidden", "important");
     }
@@ -198,8 +243,10 @@
 
   function showEls(els) {
     for (const el of els) {
+      if (!el.dataset.__fpcHidden) continue;
       el.style.visibility = el.dataset.__fpcPrevVisibility || "";
       delete el.dataset.__fpcPrevVisibility;
+      delete el.dataset.__fpcHidden;
     }
   }
 
