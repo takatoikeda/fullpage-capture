@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Full Page Capture",
+  "version": "1.5.0",
+  "description": "ページ全体を一発レンダリングでキャプチャし、自動保存して新しいタブに表示できます",
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage", "clipboardWrite", "downloads", "debugger"],
+  "action": {
+    "default_title": "ページ全体をキャプチャ"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
